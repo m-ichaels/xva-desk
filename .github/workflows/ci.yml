@@ -12,3 +12,5 @@ jobs:
       - run: python -m pytest -q
       - name: the whole study on the committed market data, small path counts (no downloads)
         run: python -m xva run --quick --out results/quick
+      - name: price a new trade
+        run: python -m xva price --quick --trade fx --years 2 --notional 50e6 --side sell

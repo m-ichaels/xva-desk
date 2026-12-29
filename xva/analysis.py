@@ -405,3 +405,30 @@ def hedge_test(mkt: desk.Market, credit: Credit, n_paths: int, seed: int, n_days
         "max_abs_hedged": float(np.max(np.abs(dcva - pr - pf))),
         "rows": rows,
     }
+
+
+# ---- transaction pricing: a new trade's XVA against the netting set ------------------------------------
+def price_trade(m: CrossCurrencyModel, mkt: desk.Market, credit: Credit, trade, n_paths: int, seed: int):
+    """Standalone CVA and incremental CVA, DVA, FCA and FBA of a new trade, uncollateralised and under the
+    variation-margin agreement, on common random numbers. On the headline's seed and path count, a trade paying on
+    the netting set's dates sees the headline's paths, so its numbers match the headline tables."""
+    from .engine import MPOR_10BD
+
+    base = desk.netting_set(mkt)
+    pays = np.unique(np.concatenate([t.event_times for t in base + desk.candidates(mkt) + [trade]]))
+    exp_times = exposure_dates(float(pays.max()), 12, pays, MPOR_10BD)
+    wb = np.r_[np.ones(len(base)), 0.0]
+    e = np.r_[np.zeros(len(base)), 1.0]
+    terms = {"uncollateralised": None, "VM, USD 10m threshold": CSA(threshold=desk.CSA_THRESHOLD)}
+    cfgs = []
+    for i, csa in enumerate(terms.values()):
+        cfgs += [Config(f"base{i}", wb, csa), Config(f"with{i}", wb + e, csa), Config(f"alone{i}", e, csa)]
+    res = run(m, base + [trade], cfgs, credit, exp_times, n_paths, seed)
+    rows = []
+    for i, label in enumerate(terms):
+        row = {"terms": label}
+        row["standalone_cva"], row["standalone_cva_se"] = res[f"alone{i}"].cva()
+        for x in ("cva", "dva", "fca", "fba"):
+            row[f"incremental_{x}"], row[f"incremental_{x}_se"] = diff_se(res[f"with{i}"], res[f"base{i}"], x)
+        rows.append(row)
+    return rows

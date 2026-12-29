@@ -145,6 +145,11 @@ the rate bumps. The table also gives the error the same bump would have with ind
 that minimise the uncollateralised CVA are found by Nelder-Mead on one set of paths and re-priced on independent
 paths, so the reported reduction carries no optimisation bias.
 
+**Pricing tool.** `python -m xva price` builds a new swap at its par rate or a forward at its forward rate, adds it
+to the netting set, and reports its standalone CVA and the incremental CVA, DVA, FCA, and FBA, uncollateralised and
+under the margin agreement, all on common random numbers. A trade that pays on the netting set's dates is simulated
+on the same grid, so on the headline's seed and path count it sees the headline's paths.
+
 **Hedge test.** Each of the past year's daily moves (both zero curves node by node, and GBPUSD) is applied to today's
 market and the CVA re-priced on the same paths. The first-order prediction is the sum of key-rate deltas (triangular
 bumps at 2, 5, and 10 years in each currency) times the day's zero-rate changes at those tenors, plus the FX delta times

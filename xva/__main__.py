@@ -23,7 +23,14 @@ def _pin():
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m xva")
-    ap.add_argument("command", choices=["run", "figures"], help="run: the whole study; figures: redraw from run.json")
+    ap.add_argument("command", choices=["run", "figures", "price"],
+                    help="run: the whole study; figures: redraw from run.json; price: XVA of a new trade")
+    ap.add_argument("--trade", choices=["swap", "fx"], default="swap", help="price: an OIS swap or a GBPUSD forward")
+    ap.add_argument("--ccy", choices=["USD", "GBP"], default="USD", help="price: swap currency")
+    ap.add_argument("--years", type=float, default=7.0, help="price: maturity (whole years for a swap)")
+    ap.add_argument("--notional", type=float, default=100e6, help="price: in the swap currency, or GBP for a forward")
+    ap.add_argument("--side", choices=["receive", "pay", "buy", "sell"], default="receive",
+                    help="price: the bank's side (receive or pay fixed; buy or sell GBP)")
     ap.add_argument("--paths", type=int, default=50_000, help="paths for the headline and sensitivities")
     ap.add_argument("--validation-paths", type=int, default=100_000)
     ap.add_argument("--seed", type=int, default=20261217)
@@ -41,6 +48,9 @@ def main(argv=None) -> int:
         report.figures(out, args.out / "figures")
         (args.out / "summary.md").write_text(report.summary_md(out), encoding="utf-8")
         return 0
+
+    if args.command == "price":
+        return _price(args, analysis, desk)
 
     t0 = time.time()
     mkt = desk.load_market()
@@ -86,6 +96,37 @@ def main(argv=None) -> int:
     report.figures(out, args.out / "figures")
     (args.out / "summary.md").write_text(report.summary_md(out), encoding="utf-8")
     print(f"done in {out['runtime_s']} s -> {args.out}")
+    return 0
+
+
+def _price(args, analysis, desk) -> int:
+    from .products import FXForward, Swap
+
+    mkt = desk.load_market()
+    if args.trade == "swap":
+        if args.side not in ("receive", "pay") or args.years != int(args.years) or args.years < 1:
+            raise SystemExit("a swap needs --side receive or pay and whole --years")
+        curve = mkt.usd if args.ccy == "USD" else mkt.gbp
+        rate = curve.par_swap_rate(int(args.years))
+        name = f"{args.ccy} {args.years:g}y swap, {args.side} fixed at par {100 * rate:.3f}%"
+        trade = Swap(args.ccy, args.notional, rate, int(args.years), receive_fixed=args.side == "receive", name=name)
+        ccy = args.ccy
+    else:
+        if args.side not in ("buy", "sell") or args.years <= 0:
+            raise SystemExit("a forward needs --side buy or sell and positive --years")
+        fwd = mkt.fx0 * mkt.gbp.df(args.years) / mkt.usd.df(args.years)
+        name = f"{args.years:g}y GBPUSD forward, {args.side} GBP at {fwd:.4f}"
+        trade = FXForward(args.notional * (1 if args.side == "buy" else -1), float(fwd), args.years, name=name)
+        ccy = "GBP"
+    rows = analysis.price_trade(mkt.model(), mkt, desk.credit(mkt), trade, args.paths, args.seed)
+    print(f"{name}, notional {ccy} {args.notional / 1e6:,.1f}m; {mkt.date.date()}, {args.paths:,} paths")
+    print("USD thousands, ±1 standard error; incremental = netting set with the trade minus without it")
+    head = ["standalone CVA", "incremental CVA", "incremental DVA", "incremental FCA", "incremental FBA"]
+    print(f"{'':24}" + "".join(f"{h:>18}" for h in head))
+    for r in rows:
+        cells = [(r["standalone_cva"], r["standalone_cva_se"])] + [
+            (r[f"incremental_{x}"], r[f"incremental_{x}_se"]) for x in ("cva", "dva", "fca", "fba")]
+        print(f"{r['terms']:24}" + "".join(f"{v / 1e3:>11,.1f} ± {se / 1e3:<4.1f}" for v, se in cells))
     return 0
 
 

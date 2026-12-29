@@ -50,3 +50,20 @@ def test_factor_projection_recovers_a_planted_factor():
 
     z = pd.DataFrame(np.outer(dx, g), columns=calibrate.CAL_TENORS)
     assert np.allclose(calibrate.factor_moves(z, a), dx, atol=1e-15)
+
+
+def test_pricer_zero_trade_and_signs():
+    """The pricer charges nothing for a zero trade, and charges a book that is long GBP duration more for receiving
+    fixed in USD than for paying fixed (USD and GBP rates are positively correlated)."""
+    from xva import analysis, desk
+    from xva.products import Swap
+
+    mkt = desk.load_market()
+    m, cr = mkt.model(), desk.credit(mkt)
+    k = mkt.usd.par_swap_rate(7)
+    zero = analysis.price_trade(m, mkt, cr, Swap("USD", 0.0, k, 7, True), 2_000, 1)
+    for r in zero:
+        assert r["standalone_cva"] == 0.0 and r["incremental_cva"] == 0.0 and r["incremental_fca"] == 0.0
+    rec = analysis.price_trade(m, mkt, cr, Swap("USD", 1e8, k, 7, True), 4_000, 2)[0]
+    pay = analysis.price_trade(m, mkt, cr, Swap("USD", 1e8, k, 7, False), 4_000, 2)[0]
+    assert rec["incremental_cva"] > 0 > pay["incremental_cva"]

@@ -33,15 +33,16 @@ All numbers are in `results/run.json` and `results/summary.md`; the detail is in
 - **Netting set.** The bank receives fixed on a GBP 10y swap (£100m), pays fixed on a USD 5y swap ($150m), sells £50m one year forward, and receives GBP against USD on a 5y fixed-fixed cross-currency swap (£75m), all struck at market. Mid-period swap values use the simulated compounding of the overnight rate.
 - **Exposure and collateral.** EE, ENE, and PFE on month-end dates to 10 years. Two-way variation margin with a threshold and a 10-business-day margin period of risk, with extra dates inside each settlement spike so it carries its true width.
 - **XVA.** Hazard rates bootstrapped from CDS spreads (inputs: 100 bp for the counterparty, 50 bp for the bank, and 40% recovery), CVA and DVA, FCA and FBA on a 50 bp funding spread, Euler allocation by trade, incremental XVA, bump-and-revalue sensitivities on common random numbers, a Nelder-Mead restructuring, and a replay of historical daily moves for the hedge.
+- **Pricing tool.** `python -m xva price` quotes a new swap or GBPUSD forward at market: its standalone CVA and its incremental CVA, DVA, FCA, and FBA against the netting set, uncollateralised and under the margin agreement. On the headline's seed it reproduces the numbers above (the USD 7y receiver: $91.5k standalone, $41.2k incremental).
 
 ## Tests
 
-25 tests (under a minute) check the maths against closed forms:
+26 tests (about a minute) check the maths against closed forms:
 
 - **Curves and Hull-White.** The Treasury bootstrap reprices the par bonds to 1e-12; the variance V(t,T) matches numerical integration to 1e-10; Jamshidian's swaption prices match adaptive quadrature under the expiry-forward measure to 1e-9, with payer-receiver parity.
 - **Simulation.** The step covariances match their closed forms; bonds reprice in both currencies, including a GBP bond held in USD (the quanto drift); every trade is worth zero at inception, and E[D(0,t) V(t)] equals today's value of the remaining flows at mid-period dates.
 - **Credit and exposure.** The CDS bootstrap reprices every quote; for a Brownian portfolio value with zero threshold the collateralised EE equals s sqrt(d / 2 pi); collateral received never adds exposure; Euler allocations add up; swap and FX-forward exposures match Jamshidian and Black within four standard errors.
-- **Data.** The valuation date, row counts, and hashes match the provenance file, the Bank's spot curve integrates its own forward curve only when read as continuously compounded, and the Hull-White fit is interior and within 10% of the realised vol at every tenor.
+- **Data and pricing.** The valuation date, row counts, and hashes match the provenance file, the Bank's spot curve integrates its own forward curve only when read as continuously compounded, and the Hull-White fit is interior and within 10% of the realised vol at every tenor in both currencies; the pricer charges nothing for a zero trade.
 
 ## Limitations
 
@@ -57,9 +58,10 @@ All numbers are in `results/run.json` and `results/summary.md`; the detail is in
 
 ```
 pip install -e .[test]
-python -m pytest -q          # 25 tests, under a minute
+python -m pytest -q          # 26 tests, about a minute
 python -m xva run            # about 4 minutes on an unshared core: results/run.json, summary.md, figures
 python -m xva figures        # redraw the figures and summary from results/run.json
+python -m xva price --trade swap --ccy USD --years 7 --notional 100e6 --side receive   # XVA of a new trade
 python scripts/download.py   # refresh data/ from the sources (the committed data reproduce the results)
 ```
 
