@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xva-desk"
+version = "0.1.0"
+description = "Cross-asset XVA on a GBP/USD netting set: two-currency Hull-White Monte Carlo, collateralised exposure, CVA, DVA and FVA, incremental pricing and hedging, validated against closed forms."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "pandas", "matplotlib", "openpyxl", "requests"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["xva"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
